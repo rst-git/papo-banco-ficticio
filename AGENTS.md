@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## POC Bank architecture
+
+- All finance questions go through `answerFinanceQuestion` (`src/lib/answer-finance-question.functions.ts`); UI never reads bank data directly. Why: single entry point for the future AI call and providers.
+- Bank data is read only through `BankDataProvider` adapters (`src/lib/bank/pluggy.server.ts`, `plaid.server.ts`), chosen by `getBankDataProvider`. Why: providers stay swappable.
+- Provider and AI settings come from server env vars read in `src/lib/bank/config.server.ts` inside the handler, never `VITE_`-prefixed. Why: no secrets in the browser.
+- Answers state only values read or summed from the provider snapshot (`src/lib/bank/finance-answer.ts`); unknown questions return the fallback. Why: no invented balances or transactions. Keep `src/test/finance-answer.test.ts` passing.
+- Chat conversations are stored in browser localStorage (`src/hooks/use-conversations.ts`) by explicit request. Why: demo has no accounts.
