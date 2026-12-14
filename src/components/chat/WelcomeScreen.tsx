@@ -25,8 +25,8 @@ export function WelcomeScreen({
         Converse com as suas <span className="text-primary italic">finanças</span>.
       </h1>
       <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground">
-        Pergunte em linguagem natural sobre saldos, gastos e transações. As respostas usam somente os
-        dados disponíveis — nada é inventado.
+        Pergunte em linguagem natural sobre saldos, gastos e transações. As respostas usam somente
+        os dados disponíveis — nada é inventado.
       </p>
 
       <div className="mt-6 flex items-start gap-3 rounded-xl border border-warning-foreground/15 bg-warning px-4 py-3 text-warning-foreground">

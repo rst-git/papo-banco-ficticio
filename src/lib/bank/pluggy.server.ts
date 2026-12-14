@@ -1,23 +1,68 @@
 import type { BankConfig } from "./config.server";
 import { MOCK_ACCOUNTS, MOCK_REFERENCE_DATE, MOCK_TRANSACTIONS } from "./mock-data.server";
-import type { BankDataProvider } from "./types";
+import {
+  createPluggyApiKey,
+  listPluggyAccounts,
+  listPluggyTransactions,
+} from "./pluggy-api.server";
+import {
+  isPostedTransaction,
+  normalizePluggyAccount,
+  normalizePluggyTransaction,
+  saoPauloDate,
+} from "./pluggy-normalize";
+import type { BankAccount, BankDataProvider, BankTransaction } from "./types";
 
 export class ProviderNotImplementedError extends Error {}
 
-// Pluggy adapter. In mock mode it serves the local demo data.
-// Live mode (future): authenticate with config.pluggy.clientId/clientSecret, read
-// /accounts and /transactions for the connected item, and map them to the normalized
-// BankAccount / BankTransaction shapes. No external call is made at this stage.
-export function createPluggyAdapter(config: BankConfig): BankDataProvider {
-  const live = () => {
-    throw new ProviderNotImplementedError("Pluggy live mode is not implemented yet");
+/** A Sandbox item the visitor connected through Pluggy Connect. */
+export interface PluggyConnection {
+  itemId: string;
+  institution: string;
+}
+
+// Pluggy adapter. Without a connection it serves the local demo data. With one it
+// authenticates on the server, reads the item's accounts and transactions from the
+// Pluggy API and returns them in the normalized BankAccount / BankTransaction shapes.
+export function createPluggyAdapter(
+  config: BankConfig,
+  connection: PluggyConnection | null,
+): BankDataProvider {
+  if (!connection) {
+    return {
+      name: "pluggy",
+      mode: "mock",
+      getReferenceDate: async () => MOCK_REFERENCE_DATE,
+      getAccounts: async () => MOCK_ACCOUNTS.map((a) => ({ ...a })),
+      getTransactions: async () => MOCK_TRANSACTIONS.map((t) => ({ ...t })),
+    };
+  }
+
+  // One round of Pluggy calls per request, shared by the three getters.
+  let loading: Promise<{ accounts: BankAccount[]; transactions: BankTransaction[] }> | undefined;
+  const load = () => {
+    loading ??= (async () => {
+      const apiKey = await createPluggyApiKey(config);
+      const rawAccounts = await listPluggyAccounts(apiKey, connection.itemId);
+      const rawTransactions = await Promise.all(
+        rawAccounts.map((account) => listPluggyTransactions(apiKey, account.id)),
+      );
+      return {
+        accounts: rawAccounts.map((a) => normalizePluggyAccount(a, connection.institution)),
+        transactions: rawTransactions
+          .flat()
+          .filter(isPostedTransaction)
+          .map(normalizePluggyTransaction),
+      };
+    })();
+    return loading;
   };
-  const mock = config.mode === "mock";
+
   return {
     name: "pluggy",
-    mode: config.mode,
-    getReferenceDate: async () => (mock ? MOCK_REFERENCE_DATE : live()),
-    getAccounts: async () => (mock ? MOCK_ACCOUNTS.map((a) => ({ ...a })) : live()),
-    getTransactions: async () => (mock ? MOCK_TRANSACTIONS.map((t) => ({ ...t })) : live()),
+    mode: "live",
+    getReferenceDate: async () => saoPauloDate(new Date()),
+    getAccounts: async () => (await load()).accounts,
+    getTransactions: async () => (await load()).transactions,
   };
 }

@@ -1,4 +1,5 @@
 import { MessageSquare, Plus, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { Conversation } from "@/hooks/use-conversations";
 import { cn } from "@/lib/utils";
@@ -9,6 +10,7 @@ interface ChatSidebarProps {
   onNew: () => void;
   onSelect: (id: string) => void;
   onDelete: (id: string) => void;
+  connection: ReactNode;
 }
 
 export function ChatSidebar({
@@ -17,6 +19,7 @@ export function ChatSidebar({
   onNew,
   onSelect,
   onDelete,
+  connection,
 }: ChatSidebarProps) {
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
@@ -79,6 +82,8 @@ export function ChatSidebar({
           </ul>
         )}
       </nav>
+
+      {connection}
 
       <p className="border-t border-sidebar-border px-5 py-4 text-xs leading-relaxed text-sidebar-foreground/55">
         As conversas ficam salvas apenas neste navegador.

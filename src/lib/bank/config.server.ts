@@ -6,6 +6,7 @@ export interface BankConfig {
   provider: BankProviderName;
   mode: BankDataMode;
   pluggy: { clientId: string | null; clientSecret: string | null };
+  sessionSecret: string | null;
   plaid: { clientId: string | null; secret: string | null; environment: string };
 }
 
@@ -19,6 +20,7 @@ export function readBankConfig(): BankConfig {
       clientId: env["PLUGGY_CLIENT_ID"] ?? null,
       clientSecret: env["PLUGGY_CLIENT_SECRET"] ?? null,
     },
+    sessionSecret: env["SESSION_SECRET"] ?? null,
     plaid: {
       clientId: env["PLAID_CLIENT_ID"] ?? null,
       secret: env["PLAID_SECRET"] ?? null,

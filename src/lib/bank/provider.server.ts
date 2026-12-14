@@ -1,11 +1,19 @@
 import type { BankConfig } from "./config.server";
 import { createPlaidAdapter } from "./plaid.server";
-import { createPluggyAdapter } from "./pluggy.server";
+import { createPluggyAdapter, type PluggyConnection } from "./pluggy.server";
 import type { BankDataProvider, BankSnapshot } from "./types";
 
-/** Picks the adapter named by the server configuration. */
-export function getBankDataProvider(config: BankConfig): BankDataProvider {
-  return config.provider === "plaid" ? createPlaidAdapter(config) : createPluggyAdapter(config);
+/**
+ * Picks the adapter named by the server configuration. With Pluggy, a visitor who
+ * connected a Sandbox item reads that item; everyone else gets the local demo data.
+ */
+export function getBankDataProvider(
+  config: BankConfig,
+  connection: PluggyConnection | null = null,
+): BankDataProvider {
+  return config.provider === "plaid"
+    ? createPlaidAdapter(config)
+    : createPluggyAdapter(config, connection);
 }
 
 export async function loadSnapshot(provider: BankDataProvider): Promise<BankSnapshot> {
@@ -14,5 +22,5 @@ export async function loadSnapshot(provider: BankDataProvider): Promise<BankSnap
     provider.getAccounts(),
     provider.getTransactions(),
   ]);
-  return { asOf, accounts, transactions };
+  return { provider: provider.name, asOf, accounts, transactions };
 }

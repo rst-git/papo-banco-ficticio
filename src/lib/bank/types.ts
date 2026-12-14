@@ -4,13 +4,15 @@
 export type BankProviderName = "pluggy" | "plaid";
 export type BankDataMode = "mock" | "live";
 export type AccountType = "checking" | "savings" | "credit_card";
+export type TransactionType = "debit" | "credit";
 
 export interface BankAccount {
   id: string;
   name: string;
   institution: string;
   type: AccountType;
-  currency: "BRL";
+  /** ISO currency code, e.g. "BRL". */
+  currency: string;
   /** Deposit accounts: available balance. Credit card: current invoice amount. */
   balanceCents: number;
   creditLimitCents: number | null;
@@ -23,11 +25,16 @@ export interface BankTransaction {
   date: string;
   description: string;
   category: string;
+  currency: string;
   /** Negative = money out, positive = money in. */
   amountCents: number;
+  /** "debit" = money out, "credit" = money in; always agrees with the sign of amountCents. */
+  type: TransactionType;
 }
 
 export interface BankSnapshot {
+  /** Which provider every account and transaction in this snapshot came from. */
+  provider: BankProviderName;
   /** Date the data refers to; "today" for every relative period in answers. */
   asOf: string;
   accounts: BankAccount[];

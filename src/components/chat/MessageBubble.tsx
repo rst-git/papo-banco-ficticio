@@ -2,7 +2,13 @@ import { AlertCircle, RotateCcw } from "lucide-react";
 
 import type { ChatMessage } from "@/hooks/use-conversations";
 
-export function MessageBubble({ message, onRetry }: { message: ChatMessage; onRetry?: () => void }) {
+export function MessageBubble({
+  message,
+  onRetry,
+}: {
+  message: ChatMessage;
+  onRetry?: () => void;
+}) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end">

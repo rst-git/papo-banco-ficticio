@@ -33,6 +33,10 @@ use the editor.
 
 - All finance questions go through `answerFinanceQuestion` (`src/lib/answer-finance-question.functions.ts`); UI never reads bank data directly. Why: single entry point for the future AI call and providers.
 - Bank data is read only through `BankDataProvider` adapters (`src/lib/bank/pluggy.server.ts`, `plaid.server.ts`), chosen by `getBankDataProvider`. Why: providers stay swappable.
+- Pluggy REST calls live only in `src/lib/bank/pluggy-api.server.ts`; the browser gets nothing but the Connect Token from `src/lib/pluggy-connect.functions.ts`. Why: client secret and API key never leave the server.
+- Raw provider payloads are mapped in `src/lib/bank/pluggy-normalize.ts` to the normalized model in `types.ts`; answer code and any future AI call see only that model. Why: no credentials, tokens or item ids reach the model. Keep `src/test/pluggy-normalize.test.ts` passing.
+- The visitor's Pluggy itemId is kept in an encrypted httpOnly cookie (`connection-session.server.ts`, `SESSION_SECRET`), and `savePluggyItem` accepts sandbox connectors only. Why: demo has no accounts and must not read real banks.
+- Transaction direction comes from the sign of the amount, not Pluggy's `type` flag. Why: the flag is inconsistent between bank accounts and cards.
 - Provider and AI settings come from server env vars read in `src/lib/bank/config.server.ts` inside the handler, never `VITE_`-prefixed. Why: no secrets in the browser.
 - Answers state only values read or summed from the provider snapshot (`src/lib/bank/finance-answer.ts`); unknown questions return the fallback. Why: no invented balances or transactions. Keep `src/test/finance-answer.test.ts` passing.
 - Chat conversations are stored in browser localStorage (`src/hooks/use-conversations.ts`) by explicit request. Why: demo has no accounts.

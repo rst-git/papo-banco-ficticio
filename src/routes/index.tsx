@@ -1,20 +1,28 @@
-import { useMutation } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { Menu } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { BankConnectionPanel } from "@/components/chat/BankConnectionPanel";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { Composer } from "@/components/chat/Composer";
 import { MessageBubble, TypingBubble } from "@/components/chat/MessageBubble";
 import { WelcomeScreen } from "@/components/chat/WelcomeScreen";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useConversations, type ChatMessage, type Conversation } from "@/hooks/use-conversations";
+import { usePluggyConnect } from "@/hooks/use-pluggy-connect";
 import { answerFinanceQuestion } from "@/lib/answer-finance-question.functions";
+import { getBankConnectionStatus } from "@/lib/pluggy-connect.functions";
 
 const TITLE = "POC Bank — Assistente financeiro de demonstração";
 const DESCRIPTION =
   "Chat de finanças do POC Bank: pergunte sobre saldos, gastos e transações em um ambiente de demonstração com dados fictícios.";
+
+const connectionQuery = queryOptions({
+  queryKey: ["bank-connection"],
+  queryFn: () => getBankConnectionStatus(),
+});
 
 // The home route ships no og:image, so serve-time hosting can inject the
 // project's social preview (explicit og:image or latest screenshot).
@@ -29,8 +37,35 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
+  loader: ({ context }) => context.queryClient.ensureQueryData(connectionQuery),
   component: Index,
+  errorComponent: IndexError,
+  notFoundComponent: () => (
+    <p className="p-8 text-center text-sm text-muted-foreground">Página não encontrada.</p>
+  ),
 });
+
+function IndexError({ error, reset }: ErrorComponentProps) {
+  const router = useRouter();
+  console.error(error);
+  return (
+    <div role="alert" className="grid h-dvh place-items-center bg-background p-8 text-center">
+      <div>
+        <p className="text-sm text-foreground">Não foi possível carregar o POC Bank.</p>
+        <button
+          type="button"
+          onClick={() => {
+            void router.invalidate();
+            reset();
+          }}
+          className="mt-4 rounded-md border border-border bg-card px-3 py-1.5 text-sm font-medium hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring focus-visible:outline-hidden"
+        >
+          Tentar novamente
+        </button>
+      </div>
+    </div>
+  );
+}
 
 const NETWORK_ERROR =
   "Não foi possível falar com o servidor. Verifique sua conexão e tente novamente.";
@@ -59,6 +94,9 @@ function Index() {
 
   const ask = useServerFn(answerFinanceQuestion);
   const mutation = useMutation({ mutationFn: (question: string) => ask({ data: { question } }) });
+
+  const queryClient = useQueryClient();
+  const { data: connection } = useSuspenseQuery(connectionQuery);
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const sorted = [...conversations].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -130,6 +168,40 @@ function Index() {
     void requestAnswer(active.id, lastQuestion.text);
   };
 
+  // Connection results (success or failure) are reported in the chat itself.
+  const report = (message: ChatMessage) => {
+    if (active) {
+      append(active.id, message);
+      return;
+    }
+    const id = crypto.randomUUID();
+    setConversations((prev) => [
+      { id, title: "Conexão com o Pluggy Sandbox", messages: [message], updatedAt: Date.now() },
+      ...prev,
+    ]);
+    setActiveId(id);
+  };
+
+  const refreshConnection = () => queryClient.invalidateQueries({ queryKey: ["bank-connection"] });
+
+  const pluggy = usePluggyConnect({
+    onOpen: () => setMenuOpen(false),
+    onConnected: (result) => {
+      void refreshConnection();
+      report(newMessage("assistant", result.text, { rows: result.rows, source: result.source }));
+    },
+    onFailed: (error) => report(newMessage("assistant", error, { isError: true })),
+    onDisconnected: () => {
+      void refreshConnection();
+      report(
+        newMessage(
+          "assistant",
+          "Conta de teste desconectada. As respostas voltam a usar os dados de demonstração.",
+        ),
+      );
+    },
+  });
+
   const startNew = () => {
     setActiveId(null);
     setMenuOpen(false);
@@ -152,6 +224,15 @@ function Index() {
       onNew={startNew}
       onSelect={select}
       onDelete={remove}
+      connection={
+        <BankConnectionPanel
+          connected={connection.connected}
+          institution={connection.institution}
+          phase={pluggy.phase}
+          onConnect={pluggy.connect}
+          onDisconnect={pluggy.disconnect}
+        />
+      }
     />
   );
 

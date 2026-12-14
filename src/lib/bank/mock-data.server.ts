@@ -75,6 +75,8 @@ export const MOCK_TRANSACTIONS: BankTransaction[] = ROWS.map(
     date,
     description,
     category,
+    currency: "BRL",
     amountCents,
+    type: amountCents < 0 ? "debit" : "credit",
   }),
 );

@@ -159,7 +159,10 @@ function cardAnswer(accounts: BankAccount[]): FinanceAnswer {
   }
   if (card.dueDate) rows.push({ label: "Vencimento", detail: null, value: longDate(card.dueDate) });
   const due = card.dueDate ? `, com vencimento em ${longDate(card.dueDate)}` : "";
-  return answer(`A fatura atual do seu cartão está em ${formatBRL(card.balanceCents)}${due}.`, rows);
+  return answer(
+    `A fatura atual do seu cartão está em ${formatBRL(card.balanceCents)}${due}.`,
+    rows,
+  );
 }
 
 function balanceAnswer(q: string, snapshot: BankSnapshot): FinanceAnswer {
