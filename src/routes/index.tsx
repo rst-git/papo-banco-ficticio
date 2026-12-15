@@ -11,9 +11,11 @@ import { MessageBubble, TypingBubble } from "@/components/chat/MessageBubble";
 import { WelcomeScreen } from "@/components/chat/WelcomeScreen";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useConversations, type ChatMessage, type Conversation } from "@/hooks/use-conversations";
+import { usePlaidLink } from "@/hooks/use-plaid-link";
 import { usePluggyConnect } from "@/hooks/use-pluggy-connect";
 import { answerFinanceQuestion } from "@/lib/answer-finance-question.functions";
-import { getBankConnectionStatus } from "@/lib/pluggy-connect.functions";
+import { getBankConnectionStatus, setActiveBankSource } from "@/lib/bank-source.functions";
+import type { BankProviderName } from "@/lib/bank/types";
 
 const TITLE = "POC Bank — Assistente financeiro de demonstração";
 const DESCRIPTION =
@@ -176,7 +178,7 @@ function Index() {
     }
     const id = crypto.randomUUID();
     setConversations((prev) => [
-      { id, title: "Conexão com o Pluggy Sandbox", messages: [message], updatedAt: Date.now() },
+      { id, title: "Conexão de conta de teste", messages: [message], updatedAt: Date.now() },
       ...prev,
     ]);
     setActiveId(id);
@@ -184,22 +186,43 @@ function Index() {
 
   const refreshConnection = () => queryClient.invalidateQueries({ queryKey: ["bank-connection"] });
 
-  const pluggy = usePluggyConnect({
+  const connectHandlers = (name: string) => ({
     onOpen: () => setMenuOpen(false),
-    onConnected: (result) => {
+    onConnected: (result: { text: string; rows: ChatMessage["rows"]; source: string }) => {
       void refreshConnection();
       report(newMessage("assistant", result.text, { rows: result.rows, source: result.source }));
     },
-    onFailed: (error) => report(newMessage("assistant", error, { isError: true })),
+    onFailed: (error: string) => {
+      void refreshConnection();
+      report(newMessage("assistant", error, { isError: true }));
+    },
     onDisconnected: () => {
       void refreshConnection();
       report(
         newMessage(
           "assistant",
-          "Conta de teste desconectada. As respostas voltam a usar os dados de demonstração.",
+          `Conta de teste ${name} desconectada. Enquanto ${name} for a fonte ativa, as respostas usam os dados de demonstração.`,
         ),
       );
     },
+  });
+  const pluggy = usePluggyConnect(connectHandlers("do Pluggy"));
+  const plaid = usePlaidLink(connectHandlers("da Plaid"));
+
+  const setSource = useServerFn(setActiveBankSource);
+  const sourceMutation = useMutation({
+    mutationFn: (source: BankProviderName) => setSource({ data: { source } }),
+    onSuccess: (result) => {
+      if (!result.ok) {
+        report(
+          newMessage("assistant", "Não consegui trocar a fonte dos dados agora. Tente novamente.", {
+            isError: true,
+          }),
+        );
+      }
+    },
+    onError: () => report(newMessage("assistant", NETWORK_ERROR, { isError: true })),
+    onSettled: () => refreshConnection(),
   });
 
   const startNew = () => {
@@ -226,11 +249,12 @@ function Index() {
       onDelete={remove}
       connection={
         <BankConnectionPanel
-          connected={connection.connected}
-          institution={connection.institution}
-          phase={pluggy.phase}
-          onConnect={pluggy.connect}
-          onDisconnect={pluggy.disconnect}
+          status={connection}
+          controls={{ pluggy, plaid }}
+          switching={sourceMutation.isPending}
+          onSelectSource={(source) => {
+            if (source !== connection.activeSource) sourceMutation.mutate(source);
+          }}
         />
       }
     />

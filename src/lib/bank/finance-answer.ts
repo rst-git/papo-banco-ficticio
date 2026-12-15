@@ -60,10 +60,22 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
   Transferências: ["pix", "transferencia", "transferencias"],
 };
 
-const brlFormat = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+/** Formats cents in the currency the provider reported: a US$ amount is never shown as R$. */
+export function formatMoney(cents: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency }).format(cents / 100);
+  } catch {
+    return `${currency} ${(cents / 100).toFixed(2)}`;
+  }
+}
 
 export function formatBRL(cents: number): string {
-  return brlFormat.format(cents / 100);
+  return formatMoney(cents, "BRL");
+}
+
+/** A snapshot holds one source at a time, so its accounts share one currency. */
+function snapshotCurrency(snapshot: BankSnapshot): string {
+  return snapshot.accounts[0]?.currency ?? snapshot.transactions[0]?.currency ?? "BRL";
 }
 
 function normalize(text: string): string {
@@ -133,7 +145,7 @@ function transactionRow(t: BankTransaction): AnswerRow {
   return {
     label: t.description,
     detail: `${shortDate(t.date)} · ${t.category}`,
-    value: formatBRL(t.amountCents),
+    value: formatMoney(t.amountCents, t.currency),
   };
 }
 
@@ -145,22 +157,30 @@ function cardAnswer(accounts: BankAccount[]): FinanceAnswer {
   const card = accounts.find((a) => a.type === "credit_card");
   if (!card) return answer("Não há cartão de crédito nos dados disponíveis.");
   const rows: AnswerRow[] = [
-    { label: "Fatura atual", detail: card.name, value: formatBRL(card.balanceCents) },
+    {
+      label: "Fatura atual",
+      detail: card.name,
+      value: formatMoney(card.balanceCents, card.currency),
+    },
   ];
   if (card.creditLimitCents !== null) {
     rows.push(
-      { label: "Limite total", detail: null, value: formatBRL(card.creditLimitCents) },
+      {
+        label: "Limite total",
+        detail: null,
+        value: formatMoney(card.creditLimitCents, card.currency),
+      },
       {
         label: "Limite disponível",
         detail: null,
-        value: formatBRL(card.creditLimitCents - card.balanceCents),
+        value: formatMoney(card.creditLimitCents - card.balanceCents, card.currency),
       },
     );
   }
   if (card.dueDate) rows.push({ label: "Vencimento", detail: null, value: longDate(card.dueDate) });
   const due = card.dueDate ? `, com vencimento em ${longDate(card.dueDate)}` : "";
   return answer(
-    `A fatura atual do seu cartão está em ${formatBRL(card.balanceCents)}${due}.`,
+    `A fatura atual do seu cartão está em ${formatMoney(card.balanceCents, card.currency)}${due}.`,
     rows,
   );
 }
@@ -174,13 +194,13 @@ function balanceAnswer(q: string, snapshot: BankSnapshot): FinanceAnswer {
   const rows = accounts.map((a) => ({
     label: a.name,
     detail: a.institution,
-    value: formatBRL(a.balanceCents),
+    value: formatMoney(a.balanceCents, a.currency),
   }));
   const [only] = accounts;
   const text =
     accounts.length === 1 && only
-      ? `O saldo da sua ${only.name} é ${formatBRL(total)} (posição em ${longDate(snapshot.asOf)}).`
-      : `Seu saldo total em contas é ${formatBRL(total)} (posição em ${longDate(snapshot.asOf)}).`;
+      ? `O saldo da sua ${only.name} é ${formatMoney(total, snapshotCurrency(snapshot))} (posição em ${longDate(snapshot.asOf)}).`
+      : `Seu saldo total em contas é ${formatMoney(total, snapshotCurrency(snapshot))} (posição em ${longDate(snapshot.asOf)}).`;
   return answer(text, rows);
 }
 
@@ -190,7 +210,7 @@ function incomeAnswer(snapshot: BankSnapshot, period: Period): FinanceAnswer {
     .sort(byDateDesc);
   if (credits.length === 0) return answer(`Não encontrei entradas em ${period.label} nos dados.`);
   return answer(
-    `Em ${period.label}, você recebeu ${formatBRL(sum(credits))}.`,
+    `Em ${period.label}, você recebeu ${formatMoney(sum(credits), snapshotCurrency(snapshot))}.`,
     credits.map(transactionRow),
   );
 }
@@ -216,7 +236,7 @@ function spendingAnswer(
       return answer(`Não encontrei gastos com ${category} em ${period.label} nos dados.`);
     }
     return answer(
-      `Em ${period.label}, você gastou ${formatBRL(-sum(matches))} com ${category}.`,
+      `Em ${period.label}, você gastou ${formatMoney(-sum(matches), snapshotCurrency(snapshot))} com ${category}.`,
       matches.map(transactionRow),
     );
   }
@@ -225,8 +245,15 @@ function spendingAnswer(
   for (const t of debits) totals.set(t.category, (totals.get(t.category) ?? 0) - t.amountCents);
   const rows = [...totals.entries()]
     .sort((a, b) => b[1] - a[1])
-    .map(([label, cents]) => ({ label, detail: null, value: formatBRL(cents) }));
-  return answer(`Em ${period.label}, você gastou ${formatBRL(-sum(debits))} no total.`, rows);
+    .map(([label, cents]) => ({
+      label,
+      detail: null,
+      value: formatMoney(cents, snapshotCurrency(snapshot)),
+    }));
+  return answer(
+    `Em ${period.label}, você gastou ${formatMoney(-sum(debits), snapshotCurrency(snapshot))} no total.`,
+    rows,
+  );
 }
 
 function transactionsAnswer(snapshot: BankSnapshot, period: Period): FinanceAnswer {
@@ -246,7 +273,7 @@ function accountsAnswer(snapshot: BankSnapshot): FinanceAnswer {
     snapshot.accounts.map((a) => ({
       label: a.name,
       detail: a.institution,
-      value: formatBRL(a.balanceCents),
+      value: formatMoney(a.balanceCents, a.currency),
     })),
   );
 }

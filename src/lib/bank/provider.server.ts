@@ -1,19 +1,38 @@
 import type { BankConfig } from "./config.server";
+import type { BankConnections } from "./connection-session.server";
 import { createPlaidAdapter } from "./plaid.server";
-import { createPluggyAdapter, type PluggyConnection } from "./pluggy.server";
-import type { BankDataProvider, BankSnapshot } from "./types";
+import { createPluggyAdapter } from "./pluggy.server";
+import { PROVIDER_LABELS, type BankDataProvider, type BankSnapshot } from "./types";
+
+export interface ActiveBankSource {
+  provider: BankDataProvider;
+  /** Shown under every answer, so it is always clear which source the figures came from. */
+  label: string;
+}
 
 /**
- * Picks the adapter named by the server configuration. With Pluggy, a visitor who
- * connected a Sandbox item reads that item; everyone else gets the local demo data.
+ * Picks the adapter for the visitor's active source. Only that one source is read:
+ * Pluggy and Plaid data are never combined. A source with no connected Sandbox item
+ * serves the local demo data.
  */
 export function getBankDataProvider(
   config: BankConfig,
-  connection: PluggyConnection | null = null,
-): BankDataProvider {
-  return config.provider === "plaid"
-    ? createPlaidAdapter(config)
-    : createPluggyAdapter(config, connection);
+  connections: BankConnections,
+): ActiveBankSource {
+  if (connections.activeSource === "plaid") {
+    return {
+      provider: createPlaidAdapter(config, connections.plaid),
+      label: connections.plaid
+        ? `Plaid Sandbox · ${connections.plaid.institution}`
+        : `Dados de demonstração · adaptador ${PROVIDER_LABELS.plaid}`,
+    };
+  }
+  return {
+    provider: createPluggyAdapter(config, connections.pluggy),
+    label: connections.pluggy
+      ? `Pluggy Sandbox · ${connections.pluggy.institution}`
+      : `Dados de demonstração · adaptador ${PROVIDER_LABELS.pluggy}`,
+  };
 }
 
 export async function loadSnapshot(provider: BankDataProvider): Promise<BankSnapshot> {

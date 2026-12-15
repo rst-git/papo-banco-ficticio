@@ -4,10 +4,10 @@ import { z } from "zod";
 import { readBankConfig } from "./bank/config.server";
 import {
   clearPluggyConnection,
-  readPluggyConnection,
+  readBankConnections,
   savePluggyConnection,
 } from "./bank/connection-session.server";
-import { formatBRL, type AnswerRow } from "./bank/finance-answer";
+import { formatMoney, type AnswerRow } from "./bank/finance-answer";
 import {
   createPluggyApiKey,
   createPluggyConnectToken,
@@ -27,23 +27,6 @@ const NOT_CONFIGURED = "A integração com o Pluggy ainda não está configurada
 function friendlyError(error: unknown, fallback: string): string {
   return error instanceof PluggyNotConfiguredError ? NOT_CONFIGURED : fallback;
 }
-
-export interface BankConnectionStatus {
-  connected: boolean;
-  institution: string | null;
-}
-
-export const getBankConnectionStatus = createServerFn({ method: "GET" }).handler(
-  async (): Promise<BankConnectionStatus> => {
-    try {
-      const connection = await readPluggyConnection(readBankConfig());
-      return { connected: connection !== null, institution: connection?.institution ?? null };
-    } catch (error) {
-      console.error("bank connection status failed", error);
-      return { connected: false, institution: null };
-    }
-  },
-);
 
 export type ConnectTokenResult =
   { ok: true; connectToken: string; sandboxConnectorIds: number[] } | { ok: false; error: string };
@@ -100,11 +83,11 @@ export const savePluggyItem = createServerFn({ method: "POST" })
       const transactions = snapshot.transactions.length;
       return {
         ok: true,
-        text: `Conta de teste conectada: ${connection.institution}. Encontrei ${accounts} ${accounts === 1 ? "conta" : "contas"} e ${transactions} ${transactions === 1 ? "transação" : "transações"}. A partir de agora, as respostas usam esses dados.`,
+        text: `Conta de teste conectada: ${connection.institution}. Encontrei ${accounts} ${accounts === 1 ? "conta" : "contas"} e ${transactions} ${transactions === 1 ? "transação" : "transações"}. O Pluggy agora é a fonte ativa: as respostas usam só esses dados.`,
         rows: snapshot.accounts.map((a) => ({
           label: a.name,
           detail: a.type === "credit_card" ? "Fatura atual" : "Saldo",
-          value: formatBRL(a.balanceCents),
+          value: formatMoney(a.balanceCents, a.currency),
         })),
         source: `Pluggy Sandbox · ${connection.institution}`,
       };
@@ -125,7 +108,7 @@ export const disconnectPluggyItem = createServerFn({ method: "POST" }).handler(
   async (): Promise<{ ok: boolean }> => {
     try {
       const config = readBankConfig();
-      const connection = await readPluggyConnection(config);
+      const connection = (await readBankConnections(config)).pluggy;
       await clearPluggyConnection(config);
       if (connection) {
         try {
