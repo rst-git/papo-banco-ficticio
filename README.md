@@ -8,9 +8,7 @@ App publicado: https://papo-banco-ficticio.lovable.app
 
 ### Onde o cliente já está
 
-> Pendente: este trecho depende de uma informação do autor (o canal ou produto em que o cliente já está). Ver "Pendências" no fim do arquivo.
-
-O que existe hoje no projeto é um chat web responsivo (computador e celular), aberto direto no navegador, sem cadastro nem login.
+O canal do cliente é o chat web sem login: uma página responsiva (computador e celular), aberta direto no navegador, sem cadastro, senha nem instalação. É ali que o cliente pergunta e recebe a resposta; a conexão com a conta de teste é feita na barra lateral da mesma página.
 
 ### O que o assistente responde
 
@@ -57,9 +55,14 @@ Arquivos: os adaptadores ficam em `src/lib/bank/pluggy.server.ts` e `plaid.serve
 
 ## 2. Como configurar os servidores MCP da Pluggy e da Plaid
 
-> Pendente: este projeto não usa servidores MCP. O app fala com a Pluggy e a Plaid pelas APIs REST delas, a partir do servidor. As instruções de MCP dependem de onde eles foram configurados (ver "Pendências").
+Este app não usa servidores MCP, e não há nenhum para configurar. A integração com a Pluggy e a Plaid é feita pelo servidor do próprio app, que chama as APIs REST das duas:
 
-O que o app precisa para funcionar são estas variáveis de ambiente no servidor (nunca com prefixo `VITE_`; modelo em `.env.example`):
+- Pluggy: `src/lib/bank/pluggy-api.server.ts` chama `https://api.pluggy.ai` (autenticação, Connect Token, contas e transações).
+- Plaid: `src/lib/bank/plaid-api.server.ts` chama `https://sandbox.plaid.com` (link_token, troca do public_token, contas, transações e remoção do item).
+
+O navegador nunca fala com essas APIs: ele só recebe o token de uso único que abre a tela de conexão de cada provedor.
+
+A configuração se resume a estas variáveis de ambiente no servidor (nunca com prefixo `VITE_`; modelo em `.env.example`):
 
 | Variável | Uso |
 | --- | --- |
@@ -131,7 +134,13 @@ Limitação conhecida: a tela da Pluggy Connect não pôde ser preenchida no tes
 
 ## 4. A melhoria escolhida e o endereço do app publicado
 
-> Pendente: a melhoria escolhida ainda não foi informada (ver "Pendências").
+A melhoria escolhida foi a integração com a Plaid Sandbox como segunda fonte de dados, ao lado da Pluggy (Prompt 3). O que ela acrescenta:
+
+- Botão "Conectar Plaid Sandbox" na barra lateral, que abre o Plaid Link (credenciais de teste `user_good` / `pass_good`).
+- Escolha da fonte ativa entre Pluggy e Plaid; cada resposta lê uma fonte só e mostra qual foi usada.
+- Contas e transações da Plaid convertidas para o mesmo modelo da Pluggy, com valores em dólar exibidos como dólar, sem somar nem converter com os saldos em real.
+- O access_token da Plaid fica só na sessão cifrada do servidor e nunca chega ao navegador.
+- "Desconectar Plaid" remove a conexão na Plaid (`/item/remove`) e limpa a sessão.
 
 Endereço do app publicado: https://papo-banco-ficticio.lovable.app
 
@@ -144,9 +153,3 @@ bunx vitest run
 ```
 
 Feito com TanStack Start, TypeScript, React e Tailwind CSS, no [Lovable](https://lovable.dev). As regras de arquitetura estão em `AGENTS.md`.
-
-## Pendências
-
-- Onde o cliente já está (seção 1).
-- Onde e como os servidores MCP da Pluggy e da Plaid foram configurados (seção 2).
-- Qual foi a melhoria escolhida (seção 4).
